@@ -1,0 +1,32 @@
+node_modules/
+.env
+uploads/
+*.log
+server.log
+query
+.DS_Store
+coverage/
+
+# Robocorp / RCC
+bin/
+micromamba/
+rcc.yaml
+rcc.yaml.lck
+rcccache.yaml
+rcccache.yaml.lck
+robocorp.lck
+temp/
+src/routes/bin/
+src/routes/micromamba/
+src/routes/rcc.yaml
+src/routes/rcc.yaml.lck
+src/routes/rcccache.yaml
+src/routes/rcccache.yaml.lck
+src/routes/robocorp.lck
+src/routes/temp/
+
+# VSCode
+.vscode/
+
+# Amazon Q
+.amazonq/
