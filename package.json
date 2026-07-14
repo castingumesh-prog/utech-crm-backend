@@ -8,9 +8,11 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "jest",
-    "db:check": "node src/scripts/dbDiagnostic.js"
+    "db:check": "node src/scripts/dbDiagnostic.js",
+    "test:connections": "node src/scripts/testConnections.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.111.0",
     "axios": "^1.6.7",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.0",
@@ -27,6 +29,7 @@
     "openai": "^4.28.0",
     "pdfkit": "^0.13.0",
     "razorpay": "^2.9.2",
+    "redis": "^6.1.0",
     "twilio": "^4.22.0",
     "uuid": "^11.1.1"
   },

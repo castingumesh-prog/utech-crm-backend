@@ -16,6 +16,7 @@ const healthRoutes = require('./routes/healthRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const productRoutes = require('./routes/productRoutes');
 const followUpRoutes = require('./routes/followUpRoutes');
+const testRoutes = require('./routes/testRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const { apiLimiter } = require('./middleware/rateLimiter');
 
@@ -47,7 +48,9 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/follow-ups', followUpRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/health', healthRoutes);
+app.use('/api/test', testRoutes);
 
 app.use(errorHandler);
 
 module.exports = app;
+

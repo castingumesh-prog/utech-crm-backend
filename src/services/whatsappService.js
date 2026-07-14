@@ -1,97 +1,199 @@
+require('dotenv').config();
 const axios = require('axios');
-const pool = require('../config/db');
-const aiEngine = require('./aiEngine');
+
+const WHATSAPP_API_URL = 'https://graph.instagram.com/v18.0';
+const WHATSAPP_BUSINESS_ACCOUNT_ID = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID;
+const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
 
 /**
- * Send a text message to a client using the Meta WhatsApp Business Cloud API.
- * Falls back to logging mock responses if credentials are not configured.
- * @param {string} to - Recipient phone number (with country code, e.g., '919876543210')
- * @param {string} text - Message body content
- * @returns {Promise<object>} Meta API response or mock response object
+ * Send a text message via WhatsApp
+ * @param {string} recipientPhone - Customer phone number (with country code, e.g., +91XXXXXXXXXX)
+ * @param {string} message - Message text (max 4096 chars)
+ * @returns {Promise<{success: boolean, messageId?: string, error?: string}>}
  */
-async function sendWhatsAppMessage(to, text) {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-
-  if (!token || !phoneNumberId) {
-    console.log(`\n--- [WHATSAPP MOCK OUTBOX] ---\nTO     : ${to}\nMESSAGE: ${text}\n------------------------------\n`);
-    return { success: true, mock: true, message: 'Mock sent successfully' };
-  }
-
+async function sendTextMessage(recipientPhone, message) {
   try {
-    const url = `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`;
     const response = await axios.post(
-      url,
+      `${WHATSAPP_API_URL}/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
       {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
-        to: to,
+        to: recipientPhone,
         type: 'text',
-        text: { preview_url: false, body: text },
+        text: {
+          preview_url: false,
+          body: message,
+        },
       },
       {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${WHATSAPP_API_TOKEN}`,
           'Content-Type': 'application/json',
         },
       }
     );
-    return response.data;
+
+    return {
+      success: true,
+      messageId: response.data.messages[0].id,
+    };
   } catch (error) {
-    const errorData = error.response ? error.response.data : error.message;
-    console.error('WhatsApp API sending error:', errorData);
-    throw new Error(`WhatsApp API sending failed: ${JSON.stringify(errorData)}`);
+    console.error('WhatsApp send error:', error.response?.data || error.message);
+    return {
+      success: false,
+      error: error.response?.data?.error?.message || error.message,
+    };
   }
 }
 
 /**
- * Parse incoming webhook payloads from WhatsApp, analyze them, and automatically trigger replies.
- * Checks the database setting 'whatsapp_bot_enabled' before invoking AI chat engine auto-replies.
- * @param {object} payload - Incoming webhook request body from Meta
+ * Send a template message via WhatsApp
+ * @param {string} recipientPhone - Customer phone number
+ * @param {string} templateName - Template name (e.g., "order_confirmation")
+ * @param {array} parameters - Template parameters
+ * @returns {Promise<{success: boolean, messageId?: string, error?: string}>}
  */
-async function handleIncomingWhatsApp(payload) {
+async function sendTemplateMessage(recipientPhone, templateName, parameters = []) {
   try {
-    const entry = payload.entry?.[0];
-    const changes = entry?.changes?.[0];
-    const value = changes?.value;
-    const message = value?.messages?.[0];
-
-    if (!message) {
-      return; // Not a message event (could be a delivery status update)
-    }
-
-    const from = message.from; // Sender's phone number
-    const textBody = message.text?.body;
-
-    if (!textBody) {
-      return; // We only handle incoming text messages in this bot version
-    }
-
-    // 1. Fetch 'whatsapp_bot_enabled' setting from database
-    const [rows] = await pool.query(
-      'SELECT setting_value FROM settings WHERE setting_key = ?',
-      ['whatsapp_bot_enabled']
+    const response = await axios.post(
+      `${WHATSAPP_API_URL}/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
+      {
+        messaging_product: 'whatsapp',
+        to: recipientPhone,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: {
+            code: 'en_US',
+          },
+          components: [
+            {
+              type: 'body',
+              parameters: parameters.map((param) => ({ type: 'text', text: param })),
+            },
+          ],
+        },
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${WHATSAPP_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      }
     );
-    const botEnabled = rows[0] ? rows[0].setting_value === 'true' : true;
 
-    if (!botEnabled) {
-      console.log(`[WhatsApp Webhook] Incoming message from ${from}: "${textBody}" (Auto-reply bot disabled)`);
-      return;
+    return {
+      success: true,
+      messageId: response.data.messages[0].id,
+    };
+  } catch (error) {
+    console.error('WhatsApp template send error:', error.response?.data || error.message);
+    return {
+      success: false,
+      error: error.response?.data?.error?.message || error.message,
+    };
+  }
+}
+
+/**
+ * Send catalogue via WhatsApp (document)
+ * @param {string} recipientPhone - Customer phone number
+ * @param {string} documentUrl - URL to PDF or image
+ * @param {string} caption - Optional caption
+ * @returns {Promise<{success: boolean, messageId?: string, error?: string}>}
+ */
+async function sendCatalogue(recipientPhone, documentUrl, caption = null) {
+  try {
+    const payload = {
+      messaging_product: 'whatsapp',
+      to: recipientPhone,
+      type: 'document',
+      document: {
+        link: documentUrl,
+      },
+    };
+
+    if (caption) {
+      payload.document.caption = caption;
     }
 
-    console.log(`[WhatsApp Webhook] Processing auto-reply for ${from}: "${textBody}"`);
+    const response = await axios.post(
+      `${WHATSAPP_API_URL}/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
+      payload,
+      {
+        headers: {
+          Authorization: `Bearer ${WHATSAPP_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
 
-    // 2. Generate natural language response via AI Engine
-    const replyMessage = await aiEngine.generateResponse(textBody, from);
-
-    // 3. Send the response back to the user
-    await sendWhatsAppMessage(from, replyMessage);
+    return {
+      success: true,
+      messageId: response.data.messages[0].id,
+    };
   } catch (error) {
-    console.error('Failed handling incoming WhatsApp webhook:', error);
+    console.error('WhatsApp catalogue send error:', error.response?.data || error.message);
+    return {
+      success: false,
+      error: error.response?.data?.error?.message || error.message,
+    };
+  }
+}
+
+/**
+ * Send post-call follow-up message
+ * @param {string} recipientPhone - Customer phone number
+ * @param {object} callData - {productsDiscussed, quotationSent, catalogueSent}
+ * @returns {Promise<{success: boolean, messageId?: string}>}
+ */
+async function sendFollowUpMessage(recipientPhone, callData = {}) {
+  const message = `Thank you for contacting U TECH Fire Fighting Safety Equipments!\n\nToday's discussion:\n${
+    callData.productsDiscussed
+      ? `• Products: ${callData.productsDiscussed.join(', ')}`
+      : ''
+  }\n${callData.quotationSent ? '• Quotation sent\n' : ''}${
+    callData.catalogueSent ? '• Catalogue sent\n' : ''
+  }\nFor any additional requirements, simply reply to this WhatsApp.\n\nRegards,\nU TECH Fire Fighting Safety Equipments`;
+
+  return sendTextMessage(recipientPhone, message);
+}
+
+/**
+ * Mark message as read
+ * @param {string} messageId - WhatsApp message ID
+ * @returns {Promise<{success: boolean}>}
+ */
+async function markMessageAsRead(messageId) {
+  try {
+    await axios.post(
+      `${WHATSAPP_API_URL}/${WHATSAPP_PHONE_NUMBER_ID}/messages`,
+      {
+        messaging_product: 'whatsapp',
+        status: 'read',
+        message_id: messageId,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${WHATSAPP_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+
+    return { success: true };
+  } catch (error) {
+    console.error('Mark as read error:', error.response?.data || error.message);
+    return { success: false };
   }
 }
 
 module.exports = {
-  sendWhatsAppMessage,
-  handleIncomingWhatsApp,
+  sendTextMessage,
+  sendTemplateMessage,
+  sendCatalogue,
+  sendFollowUpMessage,
+  markMessageAsRead,
 };
+
